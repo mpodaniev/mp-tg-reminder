@@ -1,5 +1,5 @@
 app = "mp-tg-reminder"
-primary_region = "ams"
+primary_region = "fra"
 
 [build]
 
