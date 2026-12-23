@@ -4,7 +4,20 @@ The entire database (`/data/reminders.db`) lives on a single Fly volume
 `reminders_data` (fly.toml, `[[mounts]]`). Losing the volume means losing all
 reminders.
 
-## What exists today
+## Current state (2026-12-23)
+
+The app was deleted on the Fly side around 2026-11-02 (hostname went
+NXDOMAIN; `fly apps list` showed no apps), taking the ams volume
+`vol_vxml1pyz36q128w4` and its snapshots with it — all reminders up to then
+are lost. The app was recreated from scratch on 2026-12-23. Fly no longer
+offers the `ams` region, so the new volume is in **`fra`**:
+
+    vol_vgl7jjy095onyq0r │ reminders_data │ 1GB │ fra │ snapshot retention 5 │ scheduled snapshots: true
+
+`primary_region = "fra"` in fly.toml matches this volume. There is nothing
+left in ams to migrate.
+
+## Historical state (2026-07-08, ams — no longer exists)
 
 Fly.io takes automatic daily volume snapshots (retention ~5 days).
 Verified (actually run on 2026-07-08):
@@ -41,12 +54,12 @@ above already reflect the post-deletion state.
 
 ## Restoring from a snapshot
 
-    fly volumes create reminders_data --snapshot-id <snapshot-id> --region ams -a mp-tg-reminder
+    fly volumes create reminders_data --snapshot-id <snapshot-id> --region fra -a mp-tg-reminder
 
 Then attach a new machine to the restored volume (fly.toml `[[mounts]]`).
 
 To restore working data, use the snapshot from the volume
-`vol_vxml1pyz36q128w4` (region `ams`) specifically — that's the one attached
+`vol_vgl7jjy095onyq0r` (region `fra`) specifically — that's the one attached
 to the active machine.
 
 ## Next step (not done, deliberately deferred)
