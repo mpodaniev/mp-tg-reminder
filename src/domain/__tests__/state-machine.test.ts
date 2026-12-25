@@ -32,6 +32,10 @@ describe("state machine transitions", () => {
     expect(transition("fired", "snooze")).toBe("pending");
   });
 
+  it("fired → firing (repeat of an unanswered reminder)", () => {
+    expect(transition("fired", "repeat")).toBe("firing");
+  });
+
   it("fired → done", () => {
     expect(transition("fired", "resolve_done")).toBe("done");
   });

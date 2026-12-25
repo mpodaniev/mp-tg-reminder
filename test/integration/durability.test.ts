@@ -7,6 +7,7 @@ import { vi } from "vitest";
 import { runMigrationsUp } from "../../src/infra/db/migrate.js";
 import { SqliteReminderRepository } from "../../src/infra/db/sqlite-reminder-repository.js";
 import { FireDueReminders } from "../../src/app/use-cases/fire-due-reminders.js";
+import { ResolveReminder } from "../../src/app/use-cases/resolve-reminder.js";
 import { Reminder } from "../../src/domain/reminder.js";
 import type { TelegramGateway } from "../../src/app/ports/telegram-gateway.js";
 import type { SourceSnapshot } from "../../src/domain/value-objects/source-snapshot.js";
@@ -91,12 +92,7 @@ describe("Durability: restart simulation", () => {
     expect(gateway.sendReminder).toHaveBeenCalledOnce();
   });
 
-  it("state='fired' reminder is excluded by state filter — not re-selected for firing (ADR-0005)", async () => {
-    // NOTE: Suppression here is purely state-machine-based.
-    // findDuePending selects state='pending'; findFiring selects state='firing'.
-    // A state='fired' row is never returned by either query, so it is never re-sent.
-    // There is NO separate delivered_at guard in FireDueReminders (at-least-once semantics:
-    // a crash between Telegram ack and state update causes exactly-once violation — accepted debt, §6.1).
+  it("a just-delivered 'fired' reminder is not re-sent before its next repeat slot (ADR-0005)", async () => {
     const snapshotData = {
       chatId: 101,
       messageId: 301,
@@ -121,8 +117,19 @@ describe("Durability: restart simulation", () => {
 
     await fireUC.execute();
 
-    // Verified: state='fired' rows are excluded by findDuePending and findFiring queries
     expect(gateway.sendReminder).not.toHaveBeenCalled();
+
+    // The same row, left unanswered for over a day, is repeated and its old message removed.
+    db.prepare("UPDATE reminders SET delivered_at=?, fired_message_id=98 WHERE id=?")
+      .run(Date.now() - 25 * 60 * 60 * 1000, saved.id);
+
+    await fireUC.execute();
+
+    expect(gateway.sendReminder).toHaveBeenCalledOnce();
+    expect(gateway.deleteMessage).toHaveBeenCalledWith(OWNER_CHAT_ID, 98);
+    const repeated = await repo.findById(saved.id!);
+    expect(repeated!.state).toBe("fired");
+    expect(repeated!.firedMessageId).toBe(99);
   });
 
   it("firing-state reminder with delivered_at set is re-sent (at-least-once: crash after Telegram ack, before state update)", async () => {
@@ -159,5 +166,31 @@ describe("Durability: restart simulation", () => {
     expect(gateway.sendReminder).toHaveBeenCalledOnce();
     const updated = await repo.findById(saved.id!);
     expect(updated!.state).toBe("fired");
+  });
+
+  it("does not repeat a reminder the Owner deleted while an earlier repeat was being sent", async () => {
+    const dayAgo = Date.now() - 25 * 60 * 60 * 1000;
+    const ids: number[] = [];
+    for (const messageId of [303, 304]) {
+      const { id: _id, ...snapshotData } = makeSnapshot(messageId);
+      const saved = await repo.saveWithSnapshot(
+        snapshotData,
+        Reminder.create({ snapshot: { ...snapshotData, id: 0 } })
+      );
+      db.prepare("UPDATE reminders SET state='fired', delivered_at=?, fired_message_id=? WHERE id=?")
+        .run(dayAgo, messageId, saved.id);
+      ids.push(saved.id!);
+    }
+
+    const gateway = makeFakeGateway();
+    vi.mocked(gateway.sendReminder).mockImplementationOnce(async () => {
+      await new ResolveReminder(repo).execute({ reminderId: ids[1]!, action: "delete" });
+      return { messageId: 99 };
+    });
+
+    await new FireDueReminders(repo, gateway, OWNER_CHAT_ID).execute();
+
+    expect(gateway.sendReminder).toHaveBeenCalledOnce();
+    expect((await repo.findById(ids[1]!))!.state).toBe("deleted");
   });
 });

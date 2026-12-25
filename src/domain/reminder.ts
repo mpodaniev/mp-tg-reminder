@@ -89,6 +89,11 @@ export class Reminder {
     this._deliveredAt = Date.now();
   }
 
+  // Leaves firedAt at the first delivery: /stats measures reaction time from it.
+  startRepeat(): void {
+    this._state = transition(this._state, "repeat");
+  }
+
   snooze(time: ScheduledTime): void {
     this._state = transition(this._state, "snooze");
     this._scheduledAt = time.epochMs;

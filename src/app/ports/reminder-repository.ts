@@ -49,6 +49,8 @@ export interface ReminderRepository {
 
   findFiring(): Promise<Reminder[]>;
 
+  findFired(): Promise<Reminder[]>;
+
   findAwaitingOlderThan(cutoffMs: number): Promise<Reminder[]>;
 
   update(reminder: Reminder): Promise<void>;

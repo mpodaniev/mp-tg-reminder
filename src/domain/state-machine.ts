@@ -15,6 +15,7 @@ export type ReminderEvent =
   | "fire"
   | "deliver"
   | "snooze"
+  | "repeat"
   | "resolve_done"
   | "resolve_delete"
   | "cancel";
@@ -36,6 +37,7 @@ export const VALID_TRANSITIONS: Record<
   },
   fired: {
     snooze: "pending",
+    repeat: "firing",
     resolve_done: "done",
     resolve_delete: "deleted",
   },

@@ -60,6 +60,10 @@ export class InMemoryReminderRepository implements ReminderRepository {
     return [...this.reminders.values()].filter((r) => r.state === "firing");
   }
 
+  async findFired(): Promise<Reminder[]> {
+    return [...this.reminders.values()].filter((r) => r.state === "fired");
+  }
+
   async findAwaitingOlderThan(cutoffMs: number): Promise<Reminder[]> {
     return [...this.reminders.values()].filter(
       (r) => r.state === "awaiting_time" && r.createdAt < cutoffMs
